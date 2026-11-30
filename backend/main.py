@@ -2,6 +2,7 @@ from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import create_engine
+from dotenv import load_dotenv
 from models import Base, AgentRun, Step, Tool
 import os
 import requests
@@ -12,6 +13,9 @@ import logging
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# Load variables from backend/.env (gitignored) when present
+load_dotenv()
 
 # Database Connection - Use absolute path to avoid confusion
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -37,9 +41,10 @@ def get_db():
     finally:
         db.close()
 
-# API Key and Model (as provided in prompt)
-OPENROUTER_API_KEY = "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"
-MODEL = "nvidia/nemotron-3-super-120b-a12b:free"
+# OpenRouter credentials — read from the environment, never hardcoded.
+# Copy backend/.env.example to backend/.env and set OPENROUTER_API_KEY there.
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3-super-120b-a12b:free")
 
 @app.post("/runs")
 def create_run(user_input: str, db: Session = Depends(get_db)):
@@ -104,6 +109,18 @@ def execute_agent(run_id: str, background_tasks: BackgroundTasks, db: Session = 
 def run_agent_flow(run_id: str):
     db = Session(bind=engine)
     run = db.query(AgentRun).filter(AgentRun.id == run_id).first()
+    if run is None:
+        logger.error("run_agent_flow: run %s not found", run_id)
+        db.close()
+        return
+
+    if not OPENROUTER_API_KEY:
+        logger.error("OPENROUTER_API_KEY is not set; marking run %s as failed", run_id)
+        run.status = "failure"
+        run.final_output = "OPENROUTER_API_KEY is not set. Copy backend/.env.example to backend/.env and add your key."
+        db.commit()
+        db.close()
+        return
     
     start_time = time.time()
     
@@ -149,6 +166,7 @@ def run_agent_flow(run_id: str):
         db.commit()
         
     except Exception as e:
+        logger.exception("Agent run %s failed", run_id)
         run.status = "failure"
         db.commit()
     finally:
