@@ -1,115 +1,62 @@
-#  Agent Control Room – Chrome DevTools for AI Agents
+# 🛰️ Agent Control Room — Chrome DevTools for AI Agents
 
-**Agent Control Room** is a full-stack **AI observability platform** inspired by Chrome DevTools. It enables teams to **trace, debug, monitor, and optimize AI agent executions in real time**.
+**A full-stack LLM observability platform. Trace, debug, monitor, and optimise AI agent runs in real time — every prompt, every step, every millisecond, every token.**
 
-It provides deep visibility into every AI run, including:
+AI agents in production behave like black boxes: they hallucinate, fail silently, blow token budgets, and stall on slow steps. Agent Control Room makes every run observable and replayable — run an agent, then inspect exactly what it did, how long each step took, and what it cost.
 
-* **Inputs & Outputs** → inspect exact prompt-response flow
-* **Trace Timeline** → step-by-step LLM and tool execution breakdown
-* **Cost Tracking** → token usage + dollar cost analytics
-* **Latency Monitoring** → millisecond-level performance insights
-* **Failure Replay** → inspect failed executions for debugging
+## ✨ What it does
 
----
+- **Run tracking** — Every agent run is stored with its input, final output, and status (`running` / `success` / `failure`).
+- **Step-by-step trace explorer** — Each run records its steps with input, output, latency (ms), and cost, so you can inspect the exact prompt → response flow and replay failures.
+- **Cost & latency analytics** — Token usage, per-step latency, and total run cost are recorded on every run.
+- **Dark dashboard** — A Next.js dashboard lists runs and opens a per-run trace view with Markdown-rendered responses.
+- **Safe by default** — The LLM API key is read from the environment only (never hardcoded). If the key is missing, the run is marked `failure` with a clear message instead of crashing.
 
-#  Real-World Problem Solved
-
-Modern AI agents often behave like **black boxes**.
-They may:
-
-* hallucinate
-* silently fail
-* exceed token budgets
-* introduce latency bottlenecks
-* break tool chains in production
-
-**Agent Control Room solves this by making every run observable and replayable.**
-
- **Observability** – complete run visibility
- **Debugging** – inspect failures step-by-step
- **Cost Optimization** – track token spend precisely
- **Reliability** – detect latency and failure hotspots
-
----
-
-#  System Architecture
+## 🏗 Architecture
 
 ```mermaid
 graph TD
-    A[Next.js Dashboard] -->|API Calls| B[FastAPI Backend]
-    B --> C[PostgreSQL / SQLite]
-    B --> D[Tracing Layer]
-    B --> E[OpenRouter / LLM]
+    A[Next.js Dashboard] -->|REST API| B[FastAPI Backend]
+    B --> C[SQLite / PostgreSQL]
+    B --> D[OpenRouter LLM API]
 ```
+| Layer | Technology |
+|---|---|
+| Backend | FastAPI, SQLAlchemy, Uvicorn |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, react-markdown |
+| Database | SQLite by default (`agent_control.db`); PostgreSQL via `DATABASE_URL` / Docker Compose |
+| LLM | OpenRouter — default model `nvidia/nemotron-3-super-120b-a12b:free` (override with `OPENROUTER_MODEL`) |
 
----
+## 🔌 API reference
 
-#  Core Features
+| Method | Endpoint | What it does |
+|---|---|---|
+| `POST` | `/runs` | Create a run from a user prompt → `{ id, status: "running" }` |
+| `GET` | `/runs` | List all runs, newest first, with cost and latency totals |
+| `GET` | `/runs/{run_id}` | One run with its full step trace (404 if not found) |
+| `POST` | `/runs/{run_id}/execute` | Run the agent in the background and record the LLM step |
 
-##  Execution Tracking
+Interactive docs: **http://localhost:8000/docs** (Swagger UI).
 
-* Capture input prompts and final LLM responses
-* Track execution status: **Success / Failure / Running**
-* Store run metadata and model information
+## 🚀 Quick start
 
-##  Step-by-Step Trace Explorer
-
-* Visualize complete flow:
-  `User Query → LLM → Tool → API → Final Answer`
-* JSON inspection for every input and output
-* Run explorer for deep debugging
-
-##  Cost & Latency Analytics
-
-* Automatic token usage tracking
-* Dollar-level inference cost visibility
-* Millisecond latency per step
-* Prompt optimization experiments
-
-##  Premium Dashboard UI
-
-* Sleek dark mode dashboard
-* Markdown response rendering
-* Interactive trace explorer
-* Clean developer-first debugging UX
-
----
-
-#  Tech Stack
-
-* **Backend:** FastAPI, SQLAlchemy
-* **Frontend:** Next.js, Tailwind CSS, React Markdown
-* **Database:** PostgreSQL / SQLite
-* **LLM Provider:** OpenRouter (NVIDIA Nemotron)
-* **Observability:** Structured tracing + latency analytics
-
----
-
-#  Getting Started
-
-## Backend Setup
+### 1. Backend
 
 ```bash
 cd backend
+python -m venv venv
+source venv/bin/activate        # Linux / Mac
+# venv\Scripts\activate        # Windows
 pip install -r requirements.txt
+
+# Add your OpenRouter key (get one at https://openrouter.ai/keys)
+cp .env.example .env            # then set OPENROUTER_API_KEY inside it
 python main.py
 ```
 
-Backend runs on:
+Backend runs on **http://localhost:8000**; the database file `agent_control.db` is created automatically on first start.
 
-```bash
-http://localhost:8000
-```
-
-Swagger docs:
-
-```bash
-http://localhost:8000/docs
-```
-
----
-
-## Frontend Setup
+### 2. Frontend
 
 ```bash
 cd frontend
@@ -117,17 +64,19 @@ npm install
 npm run dev
 ```
 
-Frontend runs on:
+Dashboard runs on **http://localhost:3000**.
+
+### 3. PostgreSQL (optional)
 
 ```bash
-http://localhost:3000
+docker compose up -d
 ```
 
----
+This starts PostgreSQL 15 (database `agent_control`). Point the backend at it with `DATABASE_URL` in `backend/.env`. (The compose file also defines a Redis service, which the backend does not use yet.)
 
-#  Example Test Prompts
+## 🧪 Try it
 
-Use these prompts to generate observability traces:
+Use these prompts to generate traces and compare them:
 
 ```text
 Compare LangChain vs LlamaIndex for enterprise RAG.
@@ -141,83 +90,31 @@ How can we reduce LLM token cost in production?
 Why do RAG systems hallucinate even with correct retrieval?
 ```
 
----
+## 📁 Project structure
 
-#  Project Impact & Engineering Outcomes
+| Path | What it does |
+|---|---|
+| `backend/main.py` | FastAPI app — the four endpoints above, background agent execution, OpenRouter call, step recording |
+| `backend/models.py` | SQLAlchemy models — `AgentRun`, `Step`, `Tool` (runs, per-step traces, tool registry) |
+| `backend/requirements.txt` | `fastapi`, `uvicorn`, `sqlalchemy`, `requests`, `python-dotenv` |
+| `backend/.env.example` | Template for `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` (copy to `.env`, never commit keys) |
+| `frontend/src/app/page.tsx` | Dashboard — run list |
+| `frontend/src/app/run/` | Per-run trace view |
+| `docker-compose.yml` | PostgreSQL 15 (+ Redis) for local development |
 
-This project demonstrates the ability to build **production-style AI infrastructure systems**, not just prototype demos.
+## 🔮 Roadmap
 
-##  Engineering Outcomes
+- Multi-agent workflow tracing
+- Tool-call observability (the `Tool` model is ready for it)
+- RAG citation tracing and hallucination detection
+- Retry + fallback model pipelines
+- Streaming response analytics
+- Prompt versioning
 
-* Built an end-to-end **AI observability workflow** from prompt input to trace visualization
-* Measured and optimized **latency, token usage, and response quality** using real prompts
-* Debugged **timeout and failure scenarios** through trace replay and run analytics
-* Improved prompt efficiency by comparing **long vs concise prompt variants**
-* Validated the system on **enterprise RAG, agent workflow, and reasoning prompts**
-* Designed a reusable dashboard pattern for **future multi-agent and tool-call tracing**
+## 👤 Author
 
-##  Real-World Use Cases
+**Atharva Chavhan** — B.E. Computer Science, 2026 · GenAI / LLM / Python
 
-This architecture can directly support:
-
-* **Enterprise RAG monitoring**
-* **LLM cost governance dashboards**
-* **AI support agent debugging**
-* **Latency bottleneck analysis**
-* **Prompt experimentation workflows**
-* **Hallucination and failure investigation**
-
-This makes the project highly relevant for **GenAI platforms, LLMOps tooling, and AI infrastructure teams**.
-
----
-
-#  Future Enhancements
-
-* Multi-agent workflow tracing
-* Tool-call observability
-* RAG citation tracing
-* Hallucination detection
-* Retry + fallback model pipelines
-* Streaming response analytics
-* Prompt versioning
-
----
-
-# Skills Demonstrated & Why They Matter
-
-This project showcases strong **production-grade GenAI + full-stack engineering skills**.
-
-##  Core Skills Used
-
-* **Python** → backend APIs, request handling, LLM orchestration
-* **FastAPI** → high-performance REST APIs for execution tracing
-* **SQLAlchemy** → structured run metadata and persistence layer
-* **Next.js** → modern frontend dashboard for observability
-* **Tailwind CSS** → premium dark-mode UI and developer dashboard styling
-* **React Markdown** → rendered structured LLM outputs and tables
-* **OpenRouter / NVIDIA Nemotron** → enterprise LLM inference integration
-* **Prompt Engineering** → tested concise vs complex prompts for latency + token optimization
-* **LLMOps / Observability** → tracing, failure replay, latency analytics, token cost monitoring
-* **Debugging & Performance Optimization** → identified timeout bottlenecks and optimized prompts
-* **Git & GitHub** → version control, public portfolio repository, documentation workflows
-* **System Design** → dashboard ↔ backend ↔ database ↔ LLM architecture thinking
-
-##  Why These Skills Are Important
-
-These skills directly map to real **GenAI Engineer / AI Platform / LLMOps roles** because modern AI systems need:
-
-* reliable prompt pipelines
-* observability dashboards
-* cost control
-* latency monitoring
-* failure debugging
-* scalable APIs
-* production-ready frontend visualization
-
-This project proves hands-on ability to **build, run, debug, optimize, and document enterprise AI workflows end-to-end.**
-
----
-
-#  Author
-
-Built by **Atharva Chavhan** 
+- GitHub: https://github.com/atharva18-hue
+- LinkedIn: https://www.linkedin.com/in/atharva-chavhan-b5742b259
+- Email: atharvachavhan18@gmail.com
