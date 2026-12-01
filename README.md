@@ -1,10 +1,10 @@
-# 🛰️ Agent Control Room — Chrome DevTools for AI Agents
+# Agent Control Room — Chrome DevTools for AI Agents
 
 **A full-stack LLM observability platform. Trace, debug, monitor, and optimise AI agent runs in real time — every prompt, every step, every millisecond, every token.**
 
 AI agents in production behave like black boxes: they hallucinate, fail silently, blow token budgets, and stall on slow steps. Agent Control Room makes every run observable and replayable — run an agent, then inspect exactly what it did, how long each step took, and what it cost.
 
-## ✨ What it does
+## What it does
 
 - **Run tracking** — Every agent run is stored with its input, final output, and status (`running` / `success` / `failure`).
 - **Step-by-step trace explorer** — Each run records its steps with input, output, latency (ms), and cost, so you can inspect the exact prompt → response flow and replay failures.
@@ -12,7 +12,7 @@ AI agents in production behave like black boxes: they hallucinate, fail silently
 - **Dark dashboard** — A Next.js dashboard lists runs and opens a per-run trace view with Markdown-rendered responses.
 - **Safe by default** — The LLM API key is read from the environment only (never hardcoded). If the key is missing, the run is marked `failure` with a clear message instead of crashing.
 
-## 🏗 Architecture
+## Architecture
 
 ```mermaid
 graph TD
@@ -27,7 +27,7 @@ graph TD
 | Database | SQLite by default (`agent_control.db`); PostgreSQL via `DATABASE_URL` / Docker Compose |
 | LLM | OpenRouter — default model `nvidia/nemotron-3-super-120b-a12b:free` (override with `OPENROUTER_MODEL`) |
 
-## 🔌 API reference
+## API reference
 
 | Method | Endpoint | What it does |
 |---|---|---|
@@ -38,7 +38,7 @@ graph TD
 
 Interactive docs: **http://localhost:8000/docs** (Swagger UI).
 
-## 🚀 Quick start
+## Quick start
 
 ### 1. Backend
 
@@ -74,7 +74,7 @@ docker compose up -d
 
 This starts PostgreSQL 15 (database `agent_control`). Point the backend at it with `DATABASE_URL` in `backend/.env`. (The compose file also defines a Redis service, which the backend does not use yet.)
 
-## 🧪 Try it
+## Try it
 
 Use these prompts to generate traces and compare them:
 
@@ -90,7 +90,7 @@ How can we reduce LLM token cost in production?
 Why do RAG systems hallucinate even with correct retrieval?
 ```
 
-## 📁 Project structure
+## Project structure
 
 | Path | What it does |
 |---|---|
@@ -102,7 +102,7 @@ Why do RAG systems hallucinate even with correct retrieval?
 | `frontend/src/app/run/` | Per-run trace view |
 | `docker-compose.yml` | PostgreSQL 15 (+ Redis) for local development |
 
-## 🔮 Roadmap
+## Roadmap
 
 - Multi-agent workflow tracing
 - Tool-call observability (the `Tool` model is ready for it)
@@ -111,7 +111,7 @@ Why do RAG systems hallucinate even with correct retrieval?
 - Streaming response analytics
 - Prompt versioning
 
-## 👤 Author
+## Author
 
 **Atharva Chavhan** — B.E. Computer Science, 2026 · GenAI / LLM / Python
 
