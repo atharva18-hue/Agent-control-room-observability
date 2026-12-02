@@ -46,8 +46,22 @@ def get_db():
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3-super-120b-a12b:free")
 
+# A run's input is stored verbatim and sent to the LLM, so cap it: an
+# unbounded prompt can blow up the request and the stored row.
+MAX_USER_INPUT_CHARS = 4000
+# OpenRouter calls run in a background thread with no timeout before, so a
+# hung provider would block that thread forever.
+OPENROUTER_TIMEOUT_SECONDS = 60
+
 @app.post("/runs")
 def create_run(user_input: str, db: Session = Depends(get_db)):
+    if not user_input or not user_input.strip():
+        raise HTTPException(status_code=422, detail="user_input must not be empty")
+    if len(user_input) > MAX_USER_INPUT_CHARS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"user_input must be at most {MAX_USER_INPUT_CHARS} characters",
+        )
     run = AgentRun(user_input=user_input)
     db.add(run)
     db.commit()
@@ -102,7 +116,7 @@ def execute_agent(run_id: str, background_tasks: BackgroundTasks, db: Session = 
     run = db.query(AgentRun).filter(AgentRun.id == run_id).first()
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
-    
+
     background_tasks.add_task(run_agent_flow, run_id)
     return {"message": "Execution started"}
 
@@ -138,8 +152,16 @@ def run_agent_flow(run_id: str):
             json={
                 "model": MODEL,
                 "messages": [{"role": "user", "content": run.user_input}],
-            }
+            },
+            timeout=OPENROUTER_TIMEOUT_SECONDS,
         )
+        # A non-2xx response still parses as JSON (an error payload), so
+        # check the status first — otherwise response_data['choices']
+        # raises KeyError and the real provider error is lost.
+        if response.status_code != 200:
+            raise RuntimeError(
+                f"OpenRouter returned HTTP {response.status_code}: {response.text[:500]}"
+            )
         response_data = response.json()
         latency = (time.time() - step_start) * 1000
         
@@ -168,6 +190,9 @@ def run_agent_flow(run_id: str):
     except Exception as e:
         logger.exception("Agent run %s failed", run_id)
         run.status = "failure"
+        # Record why the run failed so the UI shows the reason instead of
+        # a bare "failure" with no explanation.
+        run.final_output = f"Agent run failed: {e}"[:1000]
         db.commit()
     finally:
         db.close()
